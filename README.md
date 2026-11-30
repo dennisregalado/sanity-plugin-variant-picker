@@ -3,8 +3,8 @@
 A Sanity Studio `string` field built like a link picker: one input and a popover that searches the field's `options.list`. Forked from [sanity-plugin-color-select](https://github.com/dennisregalado/sanity-plugin-color-select).
 
 <p>
-  <img src="https://raw.githubusercontent.com/dennisregalado/sanity-plugin-variant-picker/master/docs/empty.png" alt="The empty field, focused: a search input with a popover listing Circle, Square, Triangle, Hexagon and Star, each with its icon" width="380">
-  <img src="https://raw.githubusercontent.com/dennisregalado/sanity-plugin-variant-picker/master/docs/picked.png" alt="The field with Square picked: its icon and title in a row, with a pencil and a clear button on the right" width="380">
+  <img src="https://raw.githubusercontent.com/dennisregalado/sanity-plugin-variant-picker/main/docs/empty.png" alt="The empty field, focused: a search input with a popover listing Circle, Square, Triangle, Hexagon and Star, each with its icon" width="380">
+  <img src="https://raw.githubusercontent.com/dennisregalado/sanity-plugin-variant-picker/main/docs/picked.png" alt="The field with Square picked: its icon and title in a row, with a pencil and a clear button on the right" width="380">
 </p>
 
 - **Native options**: reads `options.list` exactly like a `string` field, so `{title, value}` items and plain strings both work.
@@ -210,7 +210,7 @@ Component tests (`src/*.test.tsx`) run in jsdom with Testing Library. To re-rend
 Releases are published to npm by GitHub Actions ([`publish.yml`](.github/workflows/publish.yml)); nobody runs `npm publish` locally. (0.1.0, the first release, was published by hand: npm trusted publishing can only be set up once a package exists.)
 
 1. Bump `version` in `package.json` in your PR.
-2. Merge it to `master`. The workflow runs lint, typecheck, tests and build, publishes that version to npm with provenance, then tags `v<version>` and creates a GitHub release. Prerelease versions (e.g. `1.0.0-beta.1`) publish under the `next` dist-tag.
+2. Merge it to `main`. The workflow runs lint, typecheck, tests and build, publishes that version to npm with provenance, then tags `v<version>` and creates a GitHub release. Prerelease versions (e.g. `1.0.0-beta.1`) publish under the `next` dist-tag.
 
 Merges that don't change the version publish nothing. To retry a failed publish, run the workflow from the Actions tab.
 
