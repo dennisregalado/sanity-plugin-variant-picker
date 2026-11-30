@@ -4,10 +4,14 @@ A Sanity Studio `string` field built like a link picker: one input and a popover
 
 - **Native options**: reads `options.list` exactly like a `string` field, so `{title, value}` items and plain strings both work.
 - **Icons**: give an item an `icon` and it shows on the left, in the list and on the picked value.
-- **Search**: type to filter by title or value; Enter picks the first match.
-- **Picked value**: shown as a native preview row with a pencil on the right that clears it and reopens the search, like sanity-plugin-color-select.
+- **Search**: type to filter by title or value; Enter picks the highlighted item, or the first match.
+- **Keyboard and screen readers**: a combobox with a listbox popup. Arrow keys move the highlight, Enter picks, Escape or Tab closes. See [Keyboard](#keyboard).
+- **Picked value**: shown as a native preview row, like sanity-plugin-color-select. The row and the pencil open the search; the value stays until you pick another. An × clears it on fields that aren't required.
+- **Values not in the list**: a stored value missing from `options.list` (a typo, or a removed option) is marked "Not in list" in a caution tone.
 - **A plain string value**: stores the picked item's `value`, the same as a native string select.
 - **Existing fields too**: `stringLists: true` puts the picker on every `string` field with an `options.list`, with no schema changes.
+- **Your wording**: the placeholder, list heading, empty states and pencil label are configurable per field or for the whole Studio.
+- **Fits the field**: the list is as wide as the field (at least 280px, never wider than the screen) and opens scrolled to the picked item.
 
 ## Install
 
@@ -49,7 +53,56 @@ defineField({
 })
 ```
 
-`icon` takes a component (e.g. from `@sanity/icons`), an element, or an emoji string. Set a field's placeholder with `options.placeholder` (default "Search a variant"): Sanity drops a field-level `placeholder` on types that extend `string`. Items without a `value` are skipped.
+`icon` takes a component (e.g. from `@sanity/icons`), an element, or an emoji string. Items without a `value` are skipped.
+
+## Wording
+
+The picker talks about "variants" by default. Change any of its strings per field with `options.labels`, or for every picker in the workspace with the plugin's `labels`:
+
+```ts
+// One field
+defineField({
+  name: 'size',
+  type: 'variantPicker',
+  options: {
+    list: ['sm', 'md', 'lg'],
+    labels: {
+      placeholder: 'Search a size', // default "Search a variant"
+      listTitle: 'Sizes', // default "Variants"
+      replace: 'Replace size', // pencil tooltip and aria-label; default "Replace variant"
+      clear: 'Clear size', // × tooltip and aria-label; default "Clear"
+      notInList: 'Unknown size', // badge on a value missing from the list; default "Not in list"
+      empty: 'No sizes', // empty options.list; default "No variants"
+      noMatches: 'No sizes match “{query}”', // default "No variants match “{query}”"
+      results: (count) => `${count} ${count === 1 ? 'size' : 'sizes'}`, // default "N results"
+    },
+  },
+})
+
+// Every picker in the workspace (variantPicker fields, stringLists fields, and fields that set
+// VariantPickerInput themselves)
+plugins: [variantPicker({labels: {placeholder: 'Search an option', listTitle: 'Options'}})]
+```
+
+`noMatches` and `results` take a template (`{query}` is the search text, `{count}` the number of matches) or a function, for plurals. Each string is looked up in order: the field's `options.labels`, the field's `options.placeholder` (placeholder only), the plugin's `labels`, then the default. An unset or empty string falls through to the next one.
+
+`options.placeholder` still works: Sanity drops a field-level `placeholder` on types that extend `string`, so it's the short way to set just the placeholder. The plugin adds `labels` and `placeholder` to Sanity's `StringOptions` type, so `defineField` accepts them on `type: 'string'` fields too. The option types are exported as `VariantPickerLabels` and `VariantPickerOptions`.
+
+The defaults don't come from the field's `title`: "Search size" or a guessed plural like "Sizes" reads wrong for many titles (and languages), so set the wording you want.
+
+## Keyboard
+
+| Where      | Key                   | Does                                                         |
+| ---------- | --------------------- | ------------------------------------------------------------ |
+| Search     | typing                | Filters the list and highlights the first match              |
+| Search     | ↓ / ↑                 | Opens the list, then moves the highlight (wrapping)          |
+| Search     | Enter                 | Picks the highlighted item (or the first match)              |
+| Search     | Escape                | Closes the list and drops the search; the value is unchanged |
+| Search     | Tab                   | Leaves the field and closes the list; the value is unchanged |
+| Picked row | Enter / Space / ↓ / ↑ | Opens the search with the picked item highlighted            |
+| Picked row | a letter              | Opens the search with that letter typed                      |
+
+After a pick, focus moves to the picked row. The search input is a `role="combobox"` with `aria-expanded`, `aria-controls` and `aria-activedescendant`. The list is a `role="listbox"`, and each item is a `role="option"` with `aria-selected` on the stored value.
 
 ## Descriptions, groups and search
 
@@ -122,7 +175,7 @@ The picked item's `value`, as a string:
 // {"size": "sm"}
 ```
 
-The pencil unsets the value; leaving the field without picking keeps it empty.
+The value changes only when you pick an item, or clear it. The row and the pencil open the search over the current value. Escape, Tab or a click outside closes it and keeps the old value. The × unsets the value. It only shows when the field isn't required (`validation: (rule) => rule.required()`).
 
 ## Releasing
 
