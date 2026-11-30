@@ -13,12 +13,14 @@ import {
 } from '@sanity/ui'
 import {Popover} from '@sanity/ui/popover'
 import {Tooltip} from '@sanity/ui/tooltip'
-import React, {useCallback, useEffect, useId, useMemo, useRef, useState} from 'react'
-import {SanityDefaultPreview, set, unset, type StringInputProps} from 'sanity'
+import React, {useEffect, useId, useMemo, useRef, useState} from 'react'
+import {SanityDefaultPreview, set, type StringInputProps, unset} from 'sanity'
 
+import {fieldLabels, formatLabel, usePluginLabels} from './labels'
 import {filterItems, toItems, type VariantItem} from './list'
 import {moveActive} from './navigation'
 import {isRequiredType} from './required'
+import {scrollWithin} from './scroll'
 
 /**
  * Keep focus in the search input while clicking inside the popover (a row, the label, the
@@ -154,7 +156,7 @@ function RowAction({
 }
 
 /** Flags a stored value that isn't one of the field's options (a typo, or a removed option). */
-function MissingBadge() {
+function MissingBadge({label}: {label: string}) {
   return (
     <Tooltip
       animate
@@ -168,7 +170,7 @@ function MissingBadge() {
     >
       <Box paddingX={1} style={{flexShrink: 0}}>
         <Badge tone="caution" fontSize={0}>
-          Not in list
+          {label}
         </Badge>
       </Box>
     </Tooltip>
@@ -193,6 +195,7 @@ function SelectedItem({
   onOpen,
   onTypeAhead,
   onClear,
+  labels,
 }: {
   item: Pick<VariantItem, 'title' | 'icon'>
   /** The stored value isn't in `options.list`. */
@@ -213,6 +216,8 @@ function SelectedItem({
   /** A printable key on the row: open the search with it typed. */
   onTypeAhead: (text: string) => void
   onClear: () => void
+  /** The row's wording: the pencil, the × and the "not in list" badge. */
+  labels: {replace: string; clear: string; notInList: string}
 }) {
   let tone: 'critical' | 'caution' | undefined
   if (invalid) tone = 'critical'
@@ -260,9 +265,11 @@ function SelectedItem({
             </Button>
           )}
         </Box>
-        {missing && <MissingBadge />}
-        {!readOnly && <RowAction label="Replace variant" icon={EditIcon} onClick={onOpen} />}
-        {!readOnly && clearable && <RowAction label="Clear" icon={CloseIcon} onClick={onClear} />}
+        {missing && <MissingBadge label={labels.notInList} />}
+        {!readOnly && <RowAction label={labels.replace} icon={EditIcon} onClick={onOpen} />}
+        {!readOnly && clearable && (
+          <RowAction label={labels.clear} icon={CloseIcon} onClick={onClear} />
+        )}
       </Flex>
     </Card>
   )
@@ -288,12 +295,9 @@ export function VariantPickerInput(props: StringInputProps) {
   const {value, onChange, readOnly, elementProps, schemaType, validationError, validation} = props
   const invalid = validation.some((marker) => marker.level === 'error')
   const required = useMemo(() => isRequiredType(schemaType), [schemaType])
-  // Sanity drops a field-level `placeholder` on types that extend `string` (only `options` and a
-  // few other keys carry over), so `options.placeholder` is the way to set one per field.
-  const placeholder =
-    (schemaType.options as {placeholder?: string} | undefined)?.placeholder ||
-    (schemaType as {placeholder?: string}).placeholder ||
-    'Search a variant'
+  // Field `options.labels` / `options.placeholder`, then `variantPicker({labels})`, then defaults.
+  const pluginLabels = usePluginLabels()
+  const labels = fieldLabels(schemaType, pluginLabels)
   const items = useMemo(() => toItems(schemaType.options?.list), [schemaType.options?.list])
   const selectedItem = value ? items.find((item) => item.value === value) : undefined
   // A stored value missing from the list still shows, as its raw value, flagged.
@@ -336,10 +340,15 @@ export function VariantPickerInput(props: StringInputProps) {
   const activeItem = expanded ? matches[active] : undefined
   const activeId = activeItem ? optionId(activeItem) : undefined
   useEffect(() => {
-    if (!scrollToActive.current || !activeId) return
+    if (!scrollToActive.current || !activeId) return undefined
     scrollToActive.current = false
-    document.getElementById(activeId)?.scrollIntoView({block: 'nearest'})
-  }, [activeId])
+    // After the popover has sized itself (its max height comes in a layout pass). Only the list
+    // scrolls, never the page or the Studio's panes.
+    const frame = requestAnimationFrame(() => {
+      scrollWithin(document.getElementById(listId), document.getElementById(activeId))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [activeId, listId])
 
   /** Opens the list, highlighting the picked item (or nothing). */
   const openList = (nextQuery = '') => {
@@ -352,11 +361,11 @@ export function VariantPickerInput(props: StringInputProps) {
     setOpen(true)
   }
 
-  const close = useCallback(() => {
+  const close = () => {
     setOpen(false)
     setQuery('')
     setActive(-1)
-  }, [])
+  }
 
   useClickOutsideEvent(expanded && close, () => [container, popoverRef.current])
 
@@ -416,9 +425,9 @@ export function VariantPickerInput(props: StringInputProps) {
     }
   }
 
-  let label = 'Variants'
-  if (query.trim()) label = `${matches.length} ${matches.length === 1 ? 'result' : 'results'}`
-  const empty = query.trim() ? `No variants match “${query.trim()}”` : 'No variants'
+  const trimmed = query.trim()
+  const label = trimmed ? formatLabel(labels.results, 'count', matches.length) : labels.listTitle
+  const empty = trimmed ? formatLabel(labels.noMatches, 'query', trimmed) : labels.empty
 
   const fieldRef = elementProps.ref as React.Ref<HTMLElement> | undefined
 
@@ -432,6 +441,8 @@ export function VariantPickerInput(props: StringInputProps) {
         fallbackPlacements={['top-start']}
         animate
         constrainSize
+        // As wide as the field, but never narrower than a comfortable list (nor than the viewport).
+        matchReferenceWidth
         radius={4}
         shadow={3}
         content={
@@ -441,7 +452,7 @@ export function VariantPickerInput(props: StringInputProps) {
             radius={4}
             display="flex"
             style={{
-              width: 340,
+              minWidth: 'min(280px, calc(100vw - 16px))',
               maxHeight: 'inherit',
               minHeight: 0,
               flexDirection: 'column',
@@ -487,6 +498,7 @@ export function VariantPickerInput(props: StringInputProps) {
             onOpen={() => openFromRow()}
             onTypeAhead={openFromRow}
             onClear={clear}
+            labels={labels}
           />
         ) : (
           <TextInput
@@ -503,7 +515,7 @@ export function VariantPickerInput(props: StringInputProps) {
             customValidity={validationError}
             // Read-only and empty: a neutral empty field, not an invitation to search. While
             // replacing a value, the current one stands in as the placeholder.
-            placeholder={readOnly ? undefined : (selected?.title ?? placeholder)}
+            placeholder={readOnly ? undefined : (selected?.title ?? labels.placeholder)}
             fontSize={1}
             weight="medium"
             value={query}
