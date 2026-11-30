@@ -18,7 +18,11 @@ export function nearestScrollTop(container: Edges, item: Edges, scrollTop: numbe
 
 /** Scrolls `container` so its `[data-selected]` descendant (a selected `@sanity/ui` button) shows. */
 export function scrollSelectedIntoView(container: HTMLElement | null): void {
-  const item = container?.querySelector<HTMLElement>('[data-selected]')
+  scrollWithin(container, container?.querySelector<HTMLElement>('[data-selected]') ?? null)
+}
+
+/** Scrolls `container`, and nothing around it, so `item` (one of its descendants) shows. */
+export function scrollWithin(container: HTMLElement | null, item: HTMLElement | null): void {
   if (!container || !item) return
   const box = container.getBoundingClientRect()
   const rect = item.getBoundingClientRect()

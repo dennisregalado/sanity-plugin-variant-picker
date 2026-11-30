@@ -29,6 +29,10 @@ export interface VariantPickerLabels {
   listTitle?: string
   /** The pencil button's tooltip and accessible name. Default "Replace variant". */
   replace?: string
+  /** The × button's tooltip and accessible name (fields that aren't required). Default "Clear". */
+  clear?: string
+  /** The badge on a stored value that isn't in `options.list`. Default "Not in list". */
+  notInList?: string
   /** Shown when `options.list` has no items. Default "No variants". */
   empty?: string
   /**
@@ -51,6 +55,8 @@ export const defaultLabels: ResolvedVariantPickerLabels = {
   placeholder: 'Search a variant',
   listTitle: 'Variants',
   replace: 'Replace variant',
+  clear: 'Clear',
+  notInList: 'Not in list',
   empty: 'No variants',
   noMatches: (query) => `No variants match “${query}”`,
   results: (count) => `${count} ${count === 1 ? 'result' : 'results'}`,

@@ -8,6 +8,8 @@ describe('resolveLabels', () => {
     expect(labels.placeholder).toBe('Search a variant')
     expect(labels.listTitle).toBe('Variants')
     expect(labels.replace).toBe('Replace variant')
+    expect(labels.clear).toBe('Clear')
+    expect(labels.notInList).toBe('Not in list')
     expect(labels.empty).toBe('No variants')
     expect(formatLabel(labels.noMatches, 'query', 'xl')).toBe('No variants match “xl”')
     expect(formatLabel(labels.results, 'count', 1)).toBe('1 result')
