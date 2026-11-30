@@ -335,7 +335,7 @@ const contains = (element: Element | null, target: EventTarget | null) =>
  * popover listing the field's `options.list`; with a value, the picked item, which opens the same
  * search. The value only changes when another item is picked, or the × clears it.
  */
-export function VariantPickerInput(props: StringInputProps) {
+export function VariantPickerInput(props: StringInputProps): React.JSX.Element {
   const {value, onChange, readOnly, elementProps, schemaType, validationError, validation} = props
   const invalid = validation.some((marker) => marker.level === 'error')
   const required = useMemo(() => isRequiredType(schemaType), [schemaType])
