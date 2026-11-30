@@ -104,6 +104,40 @@ The defaults don't come from the field's `title`: "Search size" or a guessed plu
 
 After a pick, focus moves to the picked row. The search input is a `role="combobox"` with `aria-expanded`, `aria-controls` and `aria-activedescendant`. The list is a `role="listbox"`, and each item is a `role="option"` with `aria-selected` on the stored value.
 
+## Descriptions, groups and search
+
+Items can add a `description`, a second line under the title, and a `group`, a section header to list them under:
+
+```ts
+defineField({
+  name: 'size',
+  type: 'variantPicker',
+  options: {
+    list: [
+      {title: 'Small', value: 'sm', group: 'Standard', description: 'Fits 2–4'},
+      {title: 'Large', value: 'lg', group: 'Standard', description: 'Fits 6–8'},
+      {title: 'Café table', value: 'cafe', group: 'Custom'},
+      {title: 'Other', value: 'other'}, // no group: listed without a header
+    ],
+  },
+})
+```
+
+- `options.list` stays a flat list of `{title, value}` items, so it still works with Sanity's native select, `stringLists` and typegen (the native input ignores `description` and `group`).
+- Items with the same `group` are listed together, groups in the order they first appear. Items without a `group` form one section with no header, where the first of them appears.
+- The description shows in the list only; the picked row stays one line.
+- Search ignores case and accents ("cafe" finds "Café", "creme" finds "Crème") and matches the title, value, description and group name (searching a group's name shows all of its items). Groups with no matches are hidden, and the result count counts items only.
+
+On a `type: 'string'` field, TypeScript rejects extra keys (`icon`, `description`, `group`) in an inline `options.list`, since Sanity types its items as `{title, value}`. Declare the list separately instead (`type: 'variantPicker'` fields accept them inline):
+
+```ts
+import type {VariantListItem} from 'sanity-plugin-variant-picker'
+
+const sizes = [{title: 'Small', value: 'sm', group: 'Standard'}] satisfies VariantListItem[]
+
+defineField({name: 'size', type: 'string', options: {list: sizes}})
+```
+
 ## Existing string fields
 
 To use the picker on the `string` fields you already have, turn on `stringLists`:
