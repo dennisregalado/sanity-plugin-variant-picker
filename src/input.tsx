@@ -1,89 +1,164 @@
+import {CloseIcon} from '@sanity/icons/Close'
 import {EditIcon} from '@sanity/icons/Edit'
-import {Box, Button, Card, Flex, Stack, Text, TextInput, useClickOutsideEvent} from '@sanity/ui'
+import {
+  Badge,
+  Box,
+  Button,
+  Card,
+  Flex,
+  Stack,
+  Text,
+  TextInput,
+  useClickOutsideEvent,
+} from '@sanity/ui'
 import {Popover} from '@sanity/ui/popover'
 import {Tooltip} from '@sanity/ui/tooltip'
-import React, {useCallback, useMemo, useRef, useState} from 'react'
+import React, {useEffect, useId, useMemo, useRef, useState} from 'react'
 import {SanityDefaultPreview, set, type StringInputProps, unset} from 'sanity'
 
-import {filterItems, toItems, type VariantItem} from './list'
+import {fieldLabels, formatLabel, usePluginLabels} from './labels'
+import {filterItems, groupItems, toItems, type VariantItem} from './list'
+import {moveActive} from './navigation'
+import {isRequiredType} from './required'
+import {scrollWithin} from './scroll'
 
 /**
- * Keep focus in the field while clicking inside the popover. Otherwise the field's blur clears
- * the search and swaps the popover content before the click lands.
+ * Keep focus in the search input while clicking inside the popover (a row, the label, the
+ * scrollbar). Otherwise the input's blur would close the popover before the click lands.
  */
 const keepInputFocus = (event: React.MouseEvent) => event.preventDefault()
 
-/** An item's title with its icon on the left, as a native compact preview. */
-function ItemPreview({item}: {item: Pick<VariantItem, 'title' | 'icon'>}) {
+/**
+ * An item's title with its icon on the left, as a native compact preview. The list uses the
+ * native default preview instead when any item has a `subtitle`, so every row lines up.
+ */
+function ItemPreview({
+  item,
+  subtitle,
+  layout = 'compact',
+}: {
+  item: Pick<VariantItem, 'title' | 'icon'>
+  subtitle?: string
+  layout?: 'compact' | 'default'
+}) {
   // `icon={false}` hides all media, so it only stands in for a missing icon.
   return item.icon ? (
-    <SanityDefaultPreview layout="compact" title={item.title} media={item.icon} />
+    <SanityDefaultPreview
+      layout={layout}
+      title={item.title}
+      subtitle={subtitle}
+      media={item.icon}
+    />
   ) : (
-    <SanityDefaultPreview layout="compact" title={item.title} icon={false} />
+    <SanityDefaultPreview layout={layout} title={item.title} subtitle={subtitle} icon={false} />
   )
 }
 
-function ItemButton({
-  item,
-  selected,
-  onSelect,
-}: {
-  item: VariantItem
-  selected: boolean
-  onSelect: (picked: VariantItem) => void
-}) {
-  const handleClick = useCallback(() => onSelect(item), [item, onSelect])
+/** A section header in the list, for items with a `group`. */
+function GroupHeader({title}: {title: string}) {
   return (
-    <Button
-      mode="bleed"
-      width="fill"
-      padding={1}
-      selected={selected}
-      onMouseDown={keepInputFocus}
-      onClick={handleClick}
-    >
-      <ItemPreview item={item} />
-    </Button>
+    <Box paddingX={2} paddingTop={3} paddingBottom={2} role="presentation">
+      <Text size={1} muted weight="medium">
+        {title}
+      </Text>
+    </Box>
   )
 }
 
 function ItemList({
+  listId,
   items,
   label,
   empty,
   selected,
+  activeIndex,
+  activeRing,
+  optionId,
   onSelect,
+  onHover,
 }: {
+  listId: string
   items: VariantItem[]
   label: string
   empty: string
   selected?: string
+  /** The highlighted row (keyboard or hover), an index into `items`; `-1` for none. */
+  activeIndex: number
+  /** Ring the highlighted row too: the keyboard moved it, so the hover tint alone is too faint. */
+  activeRing: boolean
+  /** A row's DOM id, stable while the search filters the list. */
+  optionId: (item: VariantItem) => string
   onSelect: (item: VariantItem) => void
+  onHover: (index: number) => void
 }) {
+  const labelId = `${listId}-label`
+  // A second line on any row moves the whole list to the taller default layout, so rows align.
+  const layout = items.some((item) => item.description) ? 'default' : 'compact'
   // The list is the popover's only scroll area: the label stays put, and when the viewport is
   // short the list shrinks to fit (rather than the card scrolling around a scrolling list).
   return (
     <Flex direction="column" gap={1} style={{minHeight: 0}}>
       <Box paddingX={2} paddingY={3} style={{flexShrink: 0}}>
-        <Text size={1} weight="medium">
+        <Text size={1} weight="medium" id={labelId}>
           {label}
         </Text>
       </Box>
       {items.length > 0 ? (
-        <Stack gap={1} style={{flex: 1, minHeight: 0, maxHeight: 390, overflowY: 'auto'}}>
-          {items.map((item, index) => (
-            <ItemButton
-              // Lists may repeat a value; the index keeps keys unique.
-              key={item._key ?? `${item.value}-${index}`}
-              item={item}
-              selected={item.value === selected}
-              onSelect={onSelect}
-            />
-          ))}
+        <Stack
+          id={listId}
+          role="listbox"
+          aria-labelledby={labelId}
+          gap={1}
+          style={{flex: 1, minHeight: 0, maxHeight: 390, overflowY: 'auto'}}
+        >
+          {groupItems(items).map((group) => {
+            // Items keep their index in the flat `items` array (the render and keyboard order).
+            const offset = items.indexOf(group.items[0])
+            return (
+              // Items are gathered by group, so each group (and the ungrouped run) appears once.
+              <React.Fragment
+                key={group.title === undefined ? 'ungrouped' : `group:${group.title}`}
+              >
+                {group.title && <GroupHeader title={group.title} />}
+                {group.items.map((item, i) => {
+                  const index = offset + i
+                  return (
+                    <Button
+                      // Lists may repeat a value; the index keeps keys unique.
+                      key={item._key ?? `${item.value}-${index}`}
+                      id={optionId(item)}
+                      role="option"
+                      aria-selected={item.value === selected}
+                      // Focus stays in the search input (aria-activedescendant points at the row).
+                      tabIndex={-1}
+                      // The highlighted row gets the native hover color.
+                      data-hovered={index === activeIndex ? '' : undefined}
+                      style={
+                        activeRing && index === activeIndex
+                          ? {boxShadow: 'inset 0 0 0 1px var(--card-focus-ring-color)'}
+                          : undefined
+                      }
+                      mode="bleed"
+                      width="fill"
+                      padding={1}
+                      selected={item.value === selected}
+                      onMouseDown={keepInputFocus}
+                      onMouseMove={() => {
+                        if (index !== activeIndex) onHover(index)
+                      }}
+                      onClick={() => onSelect(item)}
+                    >
+                      <ItemPreview item={item} subtitle={item.description} layout={layout} />
+                    </Button>
+                  )
+                })}
+              </React.Fragment>
+            )
+          })}
         </Stack>
       ) : (
         <Box paddingX={2} paddingBottom={3}>
-          <Text size={1} muted>
+          <Text size={1} muted role="status">
             {empty}
           </Text>
         </Box>
@@ -92,27 +167,87 @@ function ItemList({
   )
 }
 
+/** A small bleed icon button in the picked row, with a tooltip. */
+function RowAction({
+  label,
+  icon,
+  onClick,
+}: {
+  label: string
+  icon: React.ComponentType
+  onClick: () => void
+}) {
+  return (
+    <Tooltip
+      animate
+      portal
+      placement="top"
+      content={
+        <Text size={1} weight="medium">
+          {label}
+        </Text>
+      }
+    >
+      <Button
+        aria-label={label}
+        icon={icon}
+        mode="bleed"
+        style={{clipPath: 'inset(3px round 2px)'}}
+        onClick={onClick}
+      />
+    </Tooltip>
+  )
+}
+
+/** Flags a stored value that isn't one of the field's options (a typo, or a removed option). */
+function MissingBadge({label}: {label: string}) {
+  return (
+    <Tooltip
+      animate
+      portal
+      placement="top"
+      content={
+        <Box style={{maxWidth: 240}}>
+          <Text size={1}>This value isn’t one of the field’s options.</Text>
+        </Box>
+      }
+    >
+      <Box paddingX={1} style={{flexShrink: 0}}>
+        <Badge tone="caution" fontSize={0}>
+          {label}
+        </Badge>
+      </Box>
+    </Tooltip>
+  )
+}
+
 /**
  * The picked item, shown like the color select's preset row: the preview is a bleed button with
- * the native hover that opens the list (the value stays until another is picked), and the pencil
- * on the right clears it and reopens the search.
+ * the native hover that opens the search (the value stays until another is picked), the pencil
+ * does the same, and the × (on fields that aren't required) clears it.
  */
 function SelectedItem({
   item,
+  missing,
   readOnly,
   invalid,
+  clearable,
   fieldId,
   focusRef,
   onFieldFocus,
   onFieldBlur,
   onOpen,
-  onEscape,
-  onReplace,
+  onTypeAhead,
+  onClear,
+  labels,
 }: {
   item: Pick<VariantItem, 'title' | 'icon'>
+  /** The stored value isn't in `options.list`. */
+  missing?: boolean
   readOnly?: boolean
   /** A validation error: the row takes the critical tone, like a native input. */
   invalid?: boolean
+  clearable?: boolean
   /**
    * Sanity's focus wiring, on the preview button (the row's main control), so the label,
    * jumping to the field from a validation message and presence all work.
@@ -122,17 +257,17 @@ function SelectedItem({
   onFieldFocus?: React.FocusEventHandler<HTMLButtonElement>
   onFieldBlur?: React.FocusEventHandler<HTMLButtonElement>
   onOpen: () => void
-  onEscape: () => void
-  onReplace: () => void
+  /** A printable key on the row: open the search with it typed. */
+  onTypeAhead: (text: string) => void
+  onClear: () => void
+  /** The row's wording: the pencil, the × and the "not in list" badge. */
+  labels: {replace: string; clear: string; notInList: string}
 }) {
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent) => {
-      if (event.key === 'Escape') onEscape()
-    },
-    [onEscape],
-  )
+  let tone: 'critical' | 'caution' | undefined
+  if (invalid) tone = 'critical'
+  else if (missing) tone = 'caution'
   return (
-    <Card border radius={2} overflow="hidden" tone={invalid ? 'critical' : undefined}>
+    <Card border radius={2} overflow="hidden" tone={tone}>
       <Flex align="center" style={{height: 33}}>
         <Box flex={1} style={{minWidth: 0}}>
           {readOnly ? (
@@ -144,6 +279,8 @@ function SelectedItem({
               id={fieldId}
               ref={focusRef}
               mode="bleed"
+              aria-haspopup="listbox"
+              aria-expanded={false}
               // Exactly the row's height, like the color select: padding would overflow the row
               // and push the clipped hover out to the border.
               padding={0}
@@ -152,31 +289,30 @@ function SelectedItem({
               onFocus={onFieldFocus}
               onBlur={onFieldBlur}
               onClick={onOpen}
-              onKeyDown={handleKeyDown}
+              onKeyDown={(event) => {
+                if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+                  event.preventDefault()
+                  onOpen()
+                } else if (
+                  event.key.length === 1 &&
+                  event.key !== ' ' &&
+                  !event.metaKey &&
+                  !event.ctrlKey &&
+                  !event.altKey
+                ) {
+                  event.preventDefault()
+                  onTypeAhead(event.key)
+                }
+              }}
             >
               <ItemPreview item={item} />
             </Button>
           )}
         </Box>
-        {!readOnly && (
-          <Tooltip
-            animate
-            portal
-            placement="top"
-            content={
-              <Text size={1} weight="medium">
-                Replace variant
-              </Text>
-            }
-          >
-            <Button
-              aria-label="Replace variant"
-              icon={EditIcon}
-              mode="bleed"
-              style={{clipPath: 'inset(3px round 2px)'}}
-              onClick={onReplace}
-            />
-          </Tooltip>
+        {missing && <MissingBadge label={labels.notInList} />}
+        {!readOnly && <RowAction label={labels.replace} icon={EditIcon} onClick={onOpen} />}
+        {!readOnly && clearable && (
+          <RowAction label={labels.clear} icon={CloseIcon} onClick={onClear} />
         )}
       </Flex>
     </Card>
@@ -191,128 +327,166 @@ function assignRefs<T>(node: T | null, ...refs: Array<React.Ref<T> | undefined>)
   }
 }
 
+const contains = (element: Element | null, target: EventTarget | null) =>
+  Boolean(element && target instanceof Node && element.contains(target))
+
 /**
- * A string input, like the color select: with no value, an input with a popover listing the
- * field's `options.list` (typing searches it); with a value, the picked item, which opens the
- * same list, and a pencil that clears it and reopens the search.
+ * A string input, like the color select: with no value, a search input (a combobox) with a
+ * popover listing the field's `options.list`; with a value, the picked item, which opens the same
+ * search. The value only changes when another item is picked, or the × clears it.
  */
 export function VariantPickerInput(props: StringInputProps): React.JSX.Element {
   const {value, onChange, readOnly, elementProps, schemaType, validationError, validation} = props
   const invalid = validation.some((marker) => marker.level === 'error')
-  // Sanity drops a field-level `placeholder` on types that extend `string` (only `options` and a
-  // few other keys carry over), so `options.placeholder` is the way to set one per field.
-  const placeholder =
-    (schemaType.options as {placeholder?: string} | undefined)?.placeholder ||
-    (schemaType as {placeholder?: string}).placeholder ||
-    'Search a variant'
+  const required = useMemo(() => isRequiredType(schemaType), [schemaType])
+  // Field `options.labels` / `options.placeholder`, then `variantPicker({labels})`, then defaults.
+  const pluginLabels = usePluginLabels()
+  const labels = fieldLabels(schemaType, pluginLabels)
   const items = useMemo(() => toItems(schemaType.options?.list), [schemaType.options?.list])
-  // A stored value missing from the list still shows, as its raw value.
-  const selected = value
-    ? (items.find((item) => item.value === value) ?? {title: value, icon: undefined})
-    : null
+  const selectedItem = value ? items.find((item) => item.value === value) : undefined
+  // A stored value missing from the list still shows, as its raw value, flagged.
+  const selected = value ? (selectedItem ?? {title: value, icon: undefined}) : null
+
+  const listId = `${useId()}-listbox`
+  const optionId = (item: VariantItem) => `${listId}-option-${items.indexOf(item)}`
 
   const [open, setOpen] = useState(false)
+  const expanded = open && !readOnly
   const [container, setContainer] = useState<HTMLDivElement | null>(null)
   const popoverRef = useRef<HTMLDivElement | null>(null)
-  // Set by the pencil: focus the input once it's rendered (after the value is cleared).
-  const focusPending = useRef(false)
+  const inputRef = useRef<HTMLInputElement | null>(null)
+  const rowRef = useRef<HTMLButtonElement | null>(null)
   // Text typed in the field: a search over the list.
-  const [typed, setTyped] = useState<string | null>(null)
-  const query = typed ?? ''
+  const [query, setQuery] = useState('')
   const matches = useMemo(() => filterItems(items, query), [items, query])
+  // The highlighted row, an index into `matches`.
+  const [active, setActive] = useState(-1)
+  // Scroll the highlighted row into view only when the keyboard moved it, not the mouse.
+  const scrollToActive = useRef(false)
+  // Whether the keyboard (or typing) last moved the highlight, rather than the mouse.
+  const [keyboardActive, setKeyboardActive] = useState(false)
+  // Which control to focus once it renders: the search after opening it from the picked row,
+  // the picked row after a pick or Escape, the empty search after clearing.
+  const pendingFocus = useRef<'input' | 'row' | null>(null)
+  // Focusing the empty search opens the list, except when the × moved focus there.
+  const suppressOpen = useRef(false)
 
-  const close = useCallback(() => {
+  const showRow = Boolean(selected) && !expanded
+
+  useEffect(() => {
+    const target = pendingFocus.current === 'row' ? rowRef.current : inputRef.current
+    if (pendingFocus.current && target) {
+      pendingFocus.current = null
+      target.focus()
+    }
+  }, [showRow, value])
+
+  const activeItem = expanded ? matches[active] : undefined
+  const activeId = activeItem ? optionId(activeItem) : undefined
+  useEffect(() => {
+    if (!scrollToActive.current || !activeId) return undefined
+    scrollToActive.current = false
+    // After the popover has sized itself (its max height comes in a layout pass). Only the list
+    // scrolls, never the page or the Studio's panes.
+    const frame = requestAnimationFrame(() => {
+      scrollWithin(document.getElementById(listId), document.getElementById(activeId))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [activeId, listId])
+
+  /** Opens the list, highlighting the picked item (or nothing). */
+  const openList = (nextQuery = '') => {
+    if (readOnly) return
+    const list = filterItems(items, nextQuery)
+    setQuery(nextQuery)
+    setActive(nextQuery.trim() ? 0 : list.findIndex((item) => item.value === value))
+    scrollToActive.current = true
+    setKeyboardActive(true)
+    setOpen(true)
+  }
+
+  const close = () => {
     setOpen(false)
-    setTyped(null)
-  }, [])
+    setQuery('')
+    setActive(-1)
+  }
 
-  useClickOutsideEvent(open && close, () => [container, popoverRef.current])
+  useClickOutsideEvent(expanded && close, () => [container, popoverRef.current])
 
-  const select = useCallback(
-    (item: VariantItem) => {
-      if (item.value !== value) onChange(set(item.value))
-      close()
-    },
-    [value, onChange, close],
-  )
+  const select = (item: VariantItem) => {
+    if (item.value !== value) onChange(set(item.value))
+    pendingFocus.current = 'row'
+    close()
+  }
 
-  // Pencil: clear the value and reopen the popover to pick anew.
-  const replace = useCallback(() => {
-    setTyped(null)
+  // From the picked row (click, Enter/Space, arrows, the pencil): swap in the search.
+  const openFromRow = (text = '') => {
+    pendingFocus.current = 'input'
+    openList(text)
+  }
+
+  const clear = () => {
     onChange(unset())
-    setOpen(true)
-    focusPending.current = true
-  }, [onChange])
+    suppressOpen.current = true
+    pendingFocus.current = 'input'
+    close()
+  }
 
-  const toggleOpen = useCallback(() => setOpen((wasOpen) => !wasOpen), [])
-  const openList = useCallback(() => setOpen(true), [])
+  const move = (delta: number) => {
+    scrollToActive.current = true
+    setKeyboardActive(true)
+    setActive((index) => moveActive(index, matches.length, delta))
+  }
 
-  const handleEscape = useCallback(
-    (event: React.KeyboardEvent) => {
-      if (event.key === 'Escape') close()
-    },
-    [close],
-  )
-
-  const elementRef = elementProps.ref as React.Ref<HTMLInputElement> | undefined
-  // The search input mounts when the value is cleared; after the pencil, focus it right away.
-  const setInputRef = useCallback(
-    (node: HTMLInputElement | null) => {
-      assignRefs(node, elementRef)
-      if (node && focusPending.current) {
-        focusPending.current = false
-        node.focus()
-      }
-    },
-    [elementRef],
-  )
-
-  const {onFocus: onFieldFocus, onBlur: onFieldBlur} = elementProps
-  const handleFocus = useCallback(
-    (event: React.FocusEvent<HTMLInputElement>) => {
-      onFieldFocus(event)
-      setOpen(true)
-    },
-    [onFieldFocus],
-  )
-  const handleChange = useCallback((event: React.ChangeEvent<HTMLInputElement>) => {
-    setTyped(event.currentTarget.value)
-    setOpen(true)
-  }, [])
-  // Leaving the field drops the search.
-  const handleBlur = useCallback(
-    (event: React.FocusEvent<HTMLInputElement>) => {
-      onFieldBlur(event)
-      setTyped(null)
-    },
-    [onFieldBlur],
-  )
-  const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement>) => {
-      if (event.key === 'Enter') {
+  const handleKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp': {
         event.preventDefault()
-        // Enter picks the first match of a search.
-        if (query.trim() && matches[0]) select(matches[0])
+        const delta = event.key === 'ArrowDown' ? 1 : -1
+        if (expanded) move(delta)
+        else openList(query)
+        break
       }
-      if (event.key === 'Escape') close()
-    },
-    [query, matches, select, close],
-  )
+      case 'Enter': {
+        event.preventDefault()
+        if (!expanded) openList(query)
+        else if (activeItem) select(activeItem)
+        // Enter picks the first match of a search.
+        else if (query.trim() && matches[0]) select(matches[0])
+        break
+      }
+      case 'Escape': {
+        if (!expanded && !query) return
+        // Don't let a surrounding dialog close too.
+        event.preventDefault()
+        event.stopPropagation()
+        if (value) pendingFocus.current = 'row'
+        close()
+        break
+      }
+      default:
+    }
+  }
 
-  let label = 'Variants'
-  if (query.trim()) label = `${matches.length} ${matches.length === 1 ? 'result' : 'results'}`
-  const empty = query.trim() ? `No variants match “${query.trim()}”` : 'No variants'
+  const trimmed = query.trim()
+  const label = trimmed ? formatLabel(labels.results, 'count', matches.length) : labels.listTitle
+  const empty = trimmed ? formatLabel(labels.noMatches, 'query', trimmed) : labels.empty
+
+  const fieldRef = elementProps.ref as React.Ref<HTMLElement> | undefined
 
   return (
     <>
       <Popover
-        open={open && !readOnly}
+        open={expanded}
         referenceElement={container}
         portal
         placement="bottom-start"
         fallbackPlacements={['top-start']}
         animate
         constrainSize
+        // As wide as the field, but never narrower than a comfortable list (nor than the viewport).
+        matchReferenceWidth
         radius={4}
         shadow={3}
         content={
@@ -322,57 +496,103 @@ export function VariantPickerInput(props: StringInputProps): React.JSX.Element {
             radius={4}
             display="flex"
             style={{
-              width: 340,
+              minWidth: 'min(280px, calc(100vw - 16px))',
               maxHeight: 'inherit',
               minHeight: 0,
               flexDirection: 'column',
               overflow: 'hidden',
             }}
-            onKeyDown={handleEscape}
+            onMouseDown={keepInputFocus}
           >
             <ItemList
+              listId={listId}
               items={matches}
               label={label}
               empty={empty}
               selected={value}
+              activeIndex={active}
+              activeRing={keyboardActive}
+              optionId={optionId}
               onSelect={select}
+              onHover={(index) => {
+                scrollToActive.current = false
+                setKeyboardActive(false)
+                setActive(index)
+              }}
             />
           </Card>
         }
       />
       <Box ref={setContainer}>
-        {selected ? (
+        {selected && showRow ? (
           <SelectedItem
             item={selected}
+            missing={!selectedItem}
             readOnly={readOnly}
             invalid={invalid}
+            clearable={!required}
             fieldId={elementProps.id}
-            focusRef={elementProps.ref as unknown as React.Ref<HTMLButtonElement>}
+            focusRef={(node) => assignRefs<HTMLElement>(node, rowRef as never, fieldRef)}
             onFieldFocus={
               elementProps.onFocus as unknown as React.FocusEventHandler<HTMLButtonElement>
             }
             onFieldBlur={
               elementProps.onBlur as unknown as React.FocusEventHandler<HTMLButtonElement>
             }
-            onOpen={toggleOpen}
-            onEscape={close}
-            onReplace={replace}
+            onOpen={() => openFromRow()}
+            onTypeAhead={openFromRow}
+            onClear={clear}
+            labels={labels}
           />
         ) : (
           <TextInput
             {...elementProps}
-            ref={setInputRef}
+            ref={(node) => assignRefs<HTMLElement>(node, inputRef as never, fieldRef)}
+            role={readOnly ? undefined : 'combobox'}
+            aria-autocomplete={readOnly ? undefined : 'list'}
+            aria-haspopup={readOnly ? undefined : 'listbox'}
+            aria-expanded={readOnly ? undefined : expanded}
+            aria-controls={expanded ? listId : undefined}
+            aria-activedescendant={activeId}
+            autoComplete="off"
             readOnly={readOnly}
             customValidity={validationError}
-            placeholder={placeholder}
+            // Read-only and empty: a neutral empty field, not an invitation to search. While
+            // replacing a value, the current one stands in as the placeholder.
+            placeholder={readOnly ? undefined : (selected?.title ?? labels.placeholder)}
             fontSize={1}
             weight="medium"
             value={query}
             style={{height: 35}}
-            onFocus={handleFocus}
-            onClick={openList}
-            onChange={handleChange}
-            onBlur={handleBlur}
+            onFocus={(event) => {
+              elementProps.onFocus(event)
+              if (suppressOpen.current) suppressOpen.current = false
+              else if (!expanded) openList(query)
+            }}
+            onClick={() => {
+              if (!expanded) openList(query)
+            }}
+            onChange={(event) => {
+              const next = event.currentTarget.value
+              setQuery(next)
+              setActive(
+                next.trim() ? 0 : filterItems(items, next).findIndex((i) => i.value === value),
+              )
+              scrollToActive.current = true
+              setKeyboardActive(true)
+              setOpen(true)
+            }}
+            onBlur={(event) => {
+              elementProps.onBlur(event)
+              // Tabbing (or clicking) away closes the list; the value stays as it was.
+              if (
+                contains(container, event.relatedTarget) ||
+                contains(popoverRef.current, event.relatedTarget)
+              ) {
+                return
+              }
+              close()
+            }}
             onKeyDown={handleKeyDown}
           />
         )}

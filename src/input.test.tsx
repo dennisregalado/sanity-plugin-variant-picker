@@ -34,13 +34,14 @@ type Options = {
   value?: string
   readOnly?: boolean
   options?: Record<string, unknown>
+  validation?: unknown
 }
 
 /**
  * Renders the input like Studio would: with the theme, and holding the value in state so a
  * `set`/`unset` patch re-renders the field. `onChange` is the spy that sees each patch.
  */
-function renderInput({value: initial, readOnly, options = {list}}: Options = {}) {
+function renderInput({value: initial, readOnly, options = {list}, validation}: Options = {}) {
   const onChange = vi.fn()
 
   function Harness() {
@@ -50,7 +51,7 @@ function renderInput({value: initial, readOnly, options = {list}}: Options = {})
       readOnly,
       validation: [],
       validationError: undefined,
-      schemaType: {name: 'variantPicker', jsonType: 'string', options},
+      schemaType: {name: 'variantPicker', jsonType: 'string', options, validation},
       elementProps: {
         id: 'field',
         ref: {current: null},
@@ -81,6 +82,11 @@ function renderInput({value: initial, readOnly, options = {list}}: Options = {})
  * The popover can keep its content mounted (hidden) once it has rendered, so "closed" means the
  * list is absent or hidden from the accessibility tree, as role queries see it.
  */
+/** Waits for the element to be visible: the popover fades in, so it starts at opacity 0. */
+function expectVisible(text: string) {
+  return waitFor(() => expect(screen.getByText(text)).toBeVisible())
+}
+
 function expectListClosed() {
   const label = screen.queryByText('Variants')
   if (label) expect(isInaccessible(label)).toBe(true)
@@ -94,10 +100,11 @@ describe('VariantPickerInput', () => {
 
     await user.click(input)
 
-    expect(await screen.findByText('Variants')).toBeVisible()
-    expect(screen.getByRole('button', {name: /Small/})).toBeVisible()
-    expect(screen.getByRole('button', {name: /Medium/})).toBeVisible()
-    expect(screen.getByRole('button', {name: /Large/})).toBeVisible()
+    await expectVisible('Variants')
+    expect(screen.getByRole('option', {name: /Small/})).toBeVisible()
+    expect(screen.getByRole('option', {name: /Medium/})).toBeVisible()
+    expect(screen.getByRole('option', {name: /Large/})).toBeVisible()
+    expect(input).toHaveAttribute('aria-expanded', 'true')
   })
 
   it('uses options.placeholder', () => {
@@ -110,9 +117,9 @@ describe('VariantPickerInput', () => {
 
     await user.type(screen.getByPlaceholderText('Search a variant'), 'med')
 
-    expect(await screen.findByText('1 result')).toBeVisible()
-    expect(screen.getByRole('button', {name: /Medium/})).toBeVisible()
-    expect(screen.queryByRole('button', {name: /Small/})).not.toBeInTheDocument()
+    await expectVisible('1 result')
+    expect(screen.getByRole('option', {name: /Medium/})).toBeVisible()
+    expect(screen.queryByRole('option', {name: /Small/})).not.toBeInTheDocument()
   })
 
   it('says when nothing matches', async () => {
@@ -120,7 +127,7 @@ describe('VariantPickerInput', () => {
 
     await user.type(screen.getByPlaceholderText('Search a variant'), 'xyz')
 
-    expect(await screen.findByText('0 results')).toBeVisible()
+    await expectVisible('0 results')
     expect(screen.getByText('No variants match “xyz”')).toBeVisible()
   })
 
@@ -140,14 +147,15 @@ describe('VariantPickerInput', () => {
     const {user, onChange} = renderInput()
 
     await user.click(screen.getByPlaceholderText('Search a variant'))
-    await user.click(await screen.findByRole('button', {name: /Medium/}))
+    await user.click(await screen.findByRole('option', {name: /Medium/}))
 
     expect(onChange).toHaveBeenCalledTimes(1)
     expect(onChange).toHaveBeenCalledWith(set('md'))
     // The list closes and the picked value replaces the search input.
     await waitFor(expectListClosed)
     expect(screen.queryByPlaceholderText('Search a variant')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', {name: /Medium/})).toBeVisible()
+    // Focus moves to the picked row rather than dropping to the page.
+    await waitFor(() => expect(screen.getByRole('button', {name: /Medium/})).toHaveFocus())
   })
 
   it('shows the picked value with its title and icon', () => {
@@ -164,19 +172,124 @@ describe('VariantPickerInput', () => {
 
     await user.click(screen.getByRole('button', {name: /Small/}))
 
-    expect(await screen.findByText('Variants')).toBeVisible()
-    expect(screen.getByRole('button', {name: /Medium/})).toBeVisible()
+    await expectVisible('Variants')
+    expect(screen.getByRole('option', {name: /Medium/})).toBeVisible()
+    // The picked item is highlighted and marked selected; the search takes focus.
+    expect(screen.getByRole('option', {name: /Small/})).toHaveAttribute('aria-selected', 'true')
+    await waitFor(() => expect(screen.getByRole('combobox')).toHaveFocus())
   })
 
-  it('clears the value with the pencil and goes back to the search', async () => {
+  it('opens the search with the pencil and keeps the value until another is picked', async () => {
     const {user, onChange} = renderInput({value: 'sm'})
 
     await user.click(screen.getByRole('button', {name: 'Replace variant'}))
 
+    // The current value stands in as the placeholder; nothing is unset.
+    const input = await screen.findByPlaceholderText('Small')
+    await waitFor(() => expect(input).toHaveFocus())
+    await expectVisible('Variants')
+    expect(onChange).not.toHaveBeenCalled()
+
+    await user.keyboard('{Escape}')
+
+    await waitFor(expectListClosed)
+    expect(onChange).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.getByRole('button', {name: /Small/})).toHaveFocus())
+  })
+
+  it('clears the value with the × and goes back to the search', async () => {
+    const {user, onChange} = renderInput({value: 'sm'})
+
+    await user.click(screen.getByRole('button', {name: 'Clear'}))
+
     expect(onChange).toHaveBeenCalledWith(unset())
     const input = await screen.findByPlaceholderText('Search a variant')
     await waitFor(() => expect(input).toHaveFocus())
-    expect(await screen.findByText('Variants')).toBeVisible()
+  })
+
+  it('has no × on a required field', () => {
+    renderInput({value: 'sm', validation: (rule: {required: () => unknown}) => rule.required()})
+
+    expect(screen.getByRole('button', {name: 'Replace variant'})).toBeInTheDocument()
+    expect(screen.queryByRole('button', {name: 'Clear'})).not.toBeInTheDocument()
+  })
+
+  it('moves the highlight with the arrow keys and picks it with Enter', async () => {
+    const {user, onChange} = renderInput()
+    const input = screen.getByPlaceholderText('Search a variant')
+
+    await user.click(input)
+    await user.keyboard('{ArrowDown}{ArrowDown}')
+
+    const medium = screen.getByRole('option', {name: /Medium/})
+    expect(input).toHaveAttribute('aria-activedescendant', medium.id)
+
+    await user.keyboard('{Enter}')
+    expect(onChange).toHaveBeenCalledWith(set('md'))
+  })
+
+  it('closes the list when focus tabs away', async () => {
+    const {user} = renderInput()
+
+    await user.click(screen.getByPlaceholderText('Search a variant'))
+    await expectVisible('Variants')
+
+    await user.tab()
+
+    await waitFor(expectListClosed)
+  })
+
+  it('lists groups under headers and keeps the keyboard order', async () => {
+    const {user, onChange} = renderInput({
+      options: {
+        list: [
+          {title: 'Espresso', value: 'espresso', group: 'Coffee'},
+          {title: 'Matcha', value: 'matcha', group: 'Tea'},
+          {title: 'Café crème', value: 'creme', group: 'Coffee', description: 'With milk'},
+        ],
+      },
+    })
+
+    await user.click(screen.getByPlaceholderText('Search a variant'))
+
+    await expectVisible('Coffee')
+    expect(screen.getByText('Tea')).toBeVisible()
+    // Grouped: Espresso, Café crème (Coffee), then Matcha (Tea).
+    expect(screen.getAllByRole('option').map((option) => option.textContent)).toEqual([
+      'Espresso',
+      'Café crème',
+      'Matcha',
+    ])
+
+    await user.keyboard('{ArrowDown}{ArrowDown}{Enter}')
+    expect(onChange).toHaveBeenCalledWith(set('creme'))
+  })
+
+  it('searches without accents and hides empty groups', async () => {
+    const {user} = renderInput({
+      options: {
+        list: [
+          {title: 'Café crème', value: 'c1', group: 'Coffee'},
+          {title: 'Matcha', value: 't1', group: 'Tea'},
+        ],
+      },
+    })
+
+    await user.type(screen.getByPlaceholderText('Search a variant'), 'creme')
+
+    await expectVisible('1 result')
+    expect(screen.getByRole('option', {name: /Café crème/})).toBeVisible()
+    expect(screen.queryByText('Tea')).not.toBeInTheDocument()
+  })
+
+  it('uses options.labels', async () => {
+    const {user} = renderInput({
+      options: {list, labels: {placeholder: 'Search a size', listTitle: 'Sizes'}},
+    })
+
+    await user.click(screen.getByPlaceholderText('Search a size'))
+
+    await expectVisible('Sizes')
   })
 
   it('hides the controls when read-only', async () => {
@@ -184,6 +297,7 @@ describe('VariantPickerInput', () => {
 
     expect(screen.getByText('Medium')).toBeInTheDocument()
     expect(screen.queryByRole('button', {name: 'Replace variant'})).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', {name: 'Clear'})).not.toBeInTheDocument()
     expect(screen.queryByRole('button', {name: /Medium/})).not.toBeInTheDocument()
 
     await user.click(screen.getByText('Medium'))
@@ -193,15 +307,19 @@ describe('VariantPickerInput', () => {
   it('does not open the list when empty and read-only', async () => {
     const {user} = renderInput({readOnly: true})
 
-    await user.click(screen.getByPlaceholderText('Search a variant'))
+    // A neutral empty field: no search placeholder, no combobox.
+    expect(screen.queryByPlaceholderText('Search a variant')).not.toBeInTheDocument()
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    await user.click(screen.getByRole('textbox'))
 
     expectListClosed()
   })
 
-  it('shows a stored value missing from the list as its raw value', () => {
+  it('shows a stored value missing from the list as its raw value, flagged', () => {
     renderInput({value: 'xl'})
 
     expect(screen.getByText('xl')).toBeInTheDocument()
+    expect(screen.getByText('Not in list')).toBeInTheDocument()
     expect(screen.getByRole('button', {name: 'Replace variant'})).toBeInTheDocument()
   })
 })
