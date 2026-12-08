@@ -1,6 +1,6 @@
 /**
- * A minimal page for the README screenshots: the field with Studio's theme and a stand-in source
- * (the native preview reads a client from it), outside a full Studio.
+ * A minimal page for the README screenshots: the field with Studio's theme and a stand-in
+ * workspace (the native preview reads a client from it), outside a full Studio.
  */
 // Studio loads @sanity/ui's static styles; this page has to, before any styled-components.
 import '@sanity/ui/styles.css'
@@ -12,13 +12,13 @@ import {TriangleOutlineIcon} from '@sanity/icons/TriangleOutline'
 import {Box, Card, Stack, studioTheme, Text, ThemeProvider} from '@sanity/ui'
 import {useCallback, useState} from 'react'
 import {createRoot} from 'react-dom/client'
-import {type FormPatch, type PatchEvent, type Source, type StringInputProps} from 'sanity'
-import {SourceContext} from 'sanity/_singletons'
+import {type FormPatch, type PatchEvent, type StringInputProps, type Workspace} from 'sanity'
+import {WorkspaceContext} from 'sanity/_singletons'
 
 import {VariantPickerInput} from '../../src/input'
 
 const client = createClient({projectId: 'demo', dataset: 'demo', apiVersion: '2025-02-07'})
-const source = {getClient: () => client} as unknown as Source
+const workspace = {getClient: () => client} as unknown as Workspace
 
 const list = [
   {title: 'Circle', value: 'circle', icon: CircleIcon},
@@ -57,12 +57,12 @@ function Field() {
 
 createRoot(document.getElementById('root')!).render(
   <ThemeProvider theme={studioTheme}>
-    <SourceContext.Provider value={source}>
+    <WorkspaceContext.Provider value={workspace}>
       <Card padding={4} style={{width: 380, height: 390}}>
         <Box>
           <Field />
         </Box>
       </Card>
-    </SourceContext.Provider>
+    </WorkspaceContext.Provider>
   </ThemeProvider>,
 )

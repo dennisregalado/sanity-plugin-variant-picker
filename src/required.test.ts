@@ -35,4 +35,34 @@ describe('isRequiredType', () => {
       ),
     ).toBe(false)
   })
+
+  it('runs any chain, keeping required() through the methods after it', () => {
+    expect(
+      isRequiredType(
+        type((rule: Rule) =>
+          rule
+            .custom(() => true)
+            .required()
+            .min(1)
+            .regex(/x/)
+            .error('Pick one'),
+        ),
+      ),
+    ).toBe(true)
+    expect(
+      isRequiredType(type((rule: Rule) => rule.max(rule.valueOfField('limit')).required())),
+    ).toBe(true)
+    expect(isRequiredType(type((rule: Rule) => rule.optional().required()))).toBe(true)
+    expect(isRequiredType(type((rule: Rule) => rule.custom(() => true).warning()))).toBe(false)
+  })
+
+  it("counts only a rule's own required(), like Studio's Rule", () => {
+    expect(isRequiredType(type((rule: Rule) => rule.all([rule.required()])))).toBe(false)
+    expect(isRequiredType(type((rule: Rule) => rule.either([rule.max(1)]).required()))).toBe(true)
+  })
+
+  it('reads rules that are values, not builders', () => {
+    expect(isRequiredType(type({isRequired: () => true}))).toBe(true)
+    expect(isRequiredType(type([{isRequired: () => false}]))).toBe(false)
+  })
 })

@@ -13,14 +13,25 @@ import {
 } from '@sanity/ui'
 import {Popover} from '@sanity/ui/popover'
 import {Tooltip} from '@sanity/ui/tooltip'
-import React, {useEffect, useId, useMemo, useRef, useState} from 'react'
-import {SanityDefaultPreview, set, type StringInputProps, unset} from 'sanity'
+import React, {lazy, Suspense, useEffect, useId, useMemo, useRef, useState} from 'react'
+import {set, type StringInputProps, unset} from 'sanity'
 
 import {fieldLabels, formatLabel, usePluginLabels} from './labels'
 import {filterItems, groupItems, toItems, type VariantItem} from './list'
 import {moveActive} from './navigation'
 import {isRequiredType} from './required'
 import {scrollWithin} from './scroll'
+
+/**
+ * Studio's own preview row. Studio v7 only exports it from its private, non-semver `/lazy` entry
+ * (no public export draws the compact one-line row), and that entry must only be loaded lazily:
+ * importing it statically would pull it into every Studio's initial load with the plugin's config.
+ */
+const SanityDefaultPreview = lazy(() =>
+  import('sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy').then(
+    (internals) => ({default: internals.SanityDefaultPreview}),
+  ),
+)
 
 /**
  * Keep focus in the search input while clicking inside the popover (a row, the label, the
@@ -41,16 +52,28 @@ function ItemPreview({
   subtitle?: string
   layout?: 'compact' | 'default'
 }) {
+  // The title alone stands in while Studio's preview loads (once, the first time any row renders).
+  const fallback = (
+    <Box padding={2}>
+      <Text size={1} textOverflow="ellipsis">
+        {item.title}
+      </Text>
+    </Box>
+  )
   // `icon={false}` hides all media, so it only stands in for a missing icon.
-  return item.icon ? (
-    <SanityDefaultPreview
-      layout={layout}
-      title={item.title}
-      subtitle={subtitle}
-      media={item.icon}
-    />
-  ) : (
-    <SanityDefaultPreview layout={layout} title={item.title} subtitle={subtitle} icon={false} />
+  return (
+    <Suspense fallback={fallback}>
+      {item.icon ? (
+        <SanityDefaultPreview
+          layout={layout}
+          title={item.title}
+          subtitle={subtitle}
+          media={item.icon}
+        />
+      ) : (
+        <SanityDefaultPreview layout={layout} title={item.title} subtitle={subtitle} icon={false} />
+      )}
+    </Suspense>
   )
 }
 
