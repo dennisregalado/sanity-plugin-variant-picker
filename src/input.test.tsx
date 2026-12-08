@@ -9,20 +9,16 @@ import {describe, expect, it, vi} from 'vitest'
 
 import {VariantPickerInput} from './input'
 
-// The real preview needs Studio's source context. A stand-in with its title and media is enough to
-// assert what the field shows.
-vi.mock('sanity', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('sanity')>()
-  return {
-    ...actual,
-    SanityDefaultPreview: ({title, media}: {title?: string; media?: ReactNode}) => (
-      <span>
-        {media}
-        {title}
-      </span>
-    ),
-  }
-})
+// The real preview needs Studio's workspace context. A stand-in with its title and media is enough
+// to assert what the field shows. Studio v7 only exports it from its private `/lazy` entry.
+vi.mock('sanity/_dangerously_use_private_internals_that_do_not_follow_semver/lazy', () => ({
+  SanityDefaultPreview: ({title, media}: {title?: string; media?: ReactNode}) => (
+    <span>
+      {media}
+      {title}
+    </span>
+  ),
+}))
 
 const list = [
   {title: 'Small', value: 'sm', icon: MoonIcon},

@@ -24,7 +24,14 @@ A Sanity Studio `string` field built like a link picker: one input and a popover
 npm install sanity-plugin-variant-picker
 ```
 
-**Requirements:** Sanity Studio 6. `@sanity/ui` (v4) and `@sanity/icons` (v5) are peer dependencies, and `sanity` already installs them, so there's nothing else to add. The plugin uses your Studio's copy.
+**Requirements:** Sanity Studio 7 (`sanity` ^7.0.0), React and React DOM 19.3.1 or later, and Node.js 22.21 or later. `@sanity/ui` (v4) and `@sanity/icons` (v5) are peer dependencies, and `sanity` already installs them, so there's nothing else to add. The plugin uses your Studio's copy.
+
+| Plugin version | Sanity Studio |
+| -------------- | ------------- |
+| 0.4 and later  | 7             |
+| 0.1 to 0.3     | 6             |
+
+On Studio 6, install the last release for it: `npm install sanity-plugin-variant-picker@0.3`.
 
 ```ts
 // sanity.config.ts
