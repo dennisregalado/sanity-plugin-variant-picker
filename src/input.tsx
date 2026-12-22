@@ -17,7 +17,14 @@ import React, {lazy, Suspense, useEffect, useId, useMemo, useRef, useState} from
 import {set, type StringInputProps, unset} from 'sanity'
 
 import {fieldLabels, formatLabel, usePluginLabels} from './labels'
-import {filterItems, groupItems, toItems, type VariantItem} from './list'
+import {
+  CUSTOM_ITEM_KEY,
+  customItem,
+  filterItems,
+  groupItems,
+  toItems,
+  type VariantItem,
+} from './list'
 import {moveActive} from './navigation'
 import {isRequiredType} from './required'
 import {scrollWithin} from './scroll'
@@ -366,12 +373,14 @@ export function VariantPickerInput(props: StringInputProps): React.JSX.Element {
   const pluginLabels = usePluginLabels()
   const labels = fieldLabels(schemaType, pluginLabels)
   const items = useMemo(() => toItems(schemaType.options?.list), [schemaType.options?.list])
+  const allowCustom = Boolean(schemaType.options?.allowCustom)
   const selectedItem = value ? items.find((item) => item.value === value) : undefined
   // A stored value missing from the list still shows, as its raw value, flagged.
   const selected = value ? (selectedItem ?? {title: value, icon: undefined}) : null
 
   const listId = `${useId()}-listbox`
-  const optionId = (item: VariantItem) => `${listId}-option-${items.indexOf(item)}`
+  const optionId = (item: VariantItem) =>
+    `${listId}-option-${item._key === CUSTOM_ITEM_KEY ? 'custom' : items.indexOf(item)}`
 
   const [open, setOpen] = useState(false)
   const expanded = open && !readOnly
@@ -381,7 +390,14 @@ export function VariantPickerInput(props: StringInputProps): React.JSX.Element {
   const rowRef = useRef<HTMLButtonElement | null>(null)
   // Text typed in the field: a search over the list.
   const [query, setQuery] = useState('')
-  const matches = useMemo(() => filterItems(items, query), [items, query])
+  // The search's matches, then (with `allowCustom`) a row that stores the search text itself.
+  const matches = useMemo(() => {
+    const found = filterItems(items, query)
+    const custom = allowCustom
+      ? customItem(items, query, formatLabel(labels.useCustom, 'query', query.trim()))
+      : undefined
+    return custom ? [...found, custom] : found
+  }, [items, query, allowCustom, labels.useCustom])
   // The highlighted row, an index into `matches`.
   const [active, setActive] = useState(-1)
   // Scroll the highlighted row into view only when the keyboard moved it, not the mouse.
@@ -550,7 +566,7 @@ export function VariantPickerInput(props: StringInputProps): React.JSX.Element {
         {selected && showRow ? (
           <SelectedItem
             item={selected}
-            missing={!selectedItem}
+            missing={!selectedItem && !allowCustom}
             readOnly={readOnly}
             invalid={invalid}
             clearable={!required}

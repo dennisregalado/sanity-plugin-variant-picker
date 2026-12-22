@@ -147,3 +147,25 @@ export function groupItems(items: VariantItem[]): VariantGroup[] {
   }
   return groups
 }
+
+/** The `_key` of the row that offers the search text as a custom value. */
+export const CUSTOM_ITEM_KEY = '__variantPickerCustom'
+
+/**
+ * The row that offers the trimmed search text as a value (for `options.allowCustom`), or
+ * `undefined` when the search is blank or already names an item: its title or value, ignoring
+ * case and accents. `title` is the row's text, e.g. `Use “Teal”`.
+ */
+export function customItem(
+  items: VariantItem[],
+  query: string,
+  title: string,
+): VariantItem | undefined {
+  const text = query.trim()
+  if (!text) return undefined
+  const q = normalizeText(text)
+  if (items.some((item) => normalizeText(item.title) === q || normalizeText(item.value) === q)) {
+    return undefined
+  }
+  return {_key: CUSTOM_ITEM_KEY, title, value: text}
+}
