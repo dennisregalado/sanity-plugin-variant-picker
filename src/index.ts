@@ -1,3 +1,7 @@
+// `@sanity/ui` v4 ships its static styles as a stylesheet, which the Studio only loads for its own
+// copy. Load it here too, for Studios that resolve a separate copy for the plugin.
+import '@sanity/ui/styles.css'
+
 import {definePlugin, defineType} from 'sanity'
 
 import {VariantPickerInput} from './input'
