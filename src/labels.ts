@@ -45,6 +45,11 @@ export interface VariantPickerLabels {
    * Default "1 result" / "N results".
    */
   results?: string | ((count: number) => string)
+  /**
+   * The row that stores the search text as a custom value (`options.allowCustom`); `{query}` is
+   * the trimmed search text. Default `Use “{query}”`.
+   */
+  useCustom?: string | ((query: string) => string)
 }
 
 /** {@link VariantPickerLabels} with every key filled in. */
@@ -60,6 +65,7 @@ export const defaultLabels: ResolvedVariantPickerLabels = {
   empty: 'No variants',
   noMatches: (query) => `No variants match “${query}”`,
   results: (count) => `${count} ${count === 1 ? 'result' : 'results'}`,
+  useCustom: (query) => `Use “${query}”`,
 }
 
 /** Keeps only the keys set to a non-empty value, so an empty string falls through. */

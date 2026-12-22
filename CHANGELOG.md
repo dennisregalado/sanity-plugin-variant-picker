@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.5.0
+
+### Changes
+
+- New `options.allowCustom`: when the search text names no item, the list ends with a `Use “…”` row that stores the trimmed text, and a stored value missing from the list is no longer flagged "Not in list". Off by default, so existing fields are unchanged.
+- New label `useCustom` for that row (default `Use “{query}”`).
+- New exports: `customItem` and `CUSTOM_ITEM_KEY`.
+
 ## 0.4.0
 
 ### Breaking changes

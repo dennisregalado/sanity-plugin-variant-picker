@@ -37,6 +37,13 @@ export interface VariantPickerOptions {
   placeholder?: string
   /** This field's wording; unset keys fall back to `variantPicker({labels})`, then the defaults. */
   labels?: VariantPickerLabels
+  /**
+   * Let editors store a value that isn't in `options.list`. When the search text doesn't name an
+   * item (its title or value, ignoring case and accents), the list ends with a `Use “…”` row that
+   * stores the trimmed text, and a stored value missing from the list isn't flagged "Not in
+   * list". Default `false`.
+   */
+  allowCustom?: boolean
 }
 
 declare module 'sanity' {
@@ -90,6 +97,8 @@ export {
   type VariantPickerLabels,
 } from './labels'
 export {
+  CUSTOM_ITEM_KEY,
+  customItem,
   filterItems,
   groupItems,
   normalizeText,

@@ -13,6 +13,7 @@ A Sanity Studio `string` field built like a link picker: one input and a popover
 - **Keyboard and screen readers**: a combobox with a listbox popup. Arrow keys move the highlight, Enter picks, Escape or Tab closes. See [Keyboard](#keyboard).
 - **Picked value**: shown as a native preview row, like sanity-plugin-color-select. The row and the pencil open the search; the value stays until you pick another. An × clears it on fields that aren't required.
 - **Values not in the list**: a stored value missing from `options.list` (a typo, or a removed option) is marked "Not in list" in a caution tone.
+- **Custom values (opt-in)**: with `options.allowCustom`, a search that names no item ends the list with a `Use “…”` row that stores what you typed. See [Custom values](#custom-values).
 - **A plain string value**: stores the picked item's `value`, the same as a native string select.
 - **Existing fields too**: `stringLists: true` puts the picker on every `string` field with an `options.list`, with no schema changes.
 - **Your wording**: the placeholder, list heading, empty states and pencil label are configurable per field or for the whole Studio.
@@ -101,6 +102,7 @@ defineField({
       empty: 'No sizes', // empty options.list; default "No variants"
       noMatches: 'No sizes match “{query}”', // default "No variants match “{query}”"
       results: (count) => `${count} ${count === 1 ? 'size' : 'sizes'}`, // default "N results"
+      useCustom: 'Use “{query}” as a size', // custom value row (allowCustom); default "Use “{query}”"
     },
   },
 })
@@ -163,6 +165,26 @@ const sizes = [{title: 'Small', value: 'sm', group: 'Standard'}] satisfies Varia
 
 defineField({name: 'size', type: 'string', options: {list: sizes}})
 ```
+
+## Custom values
+
+Presets, plus anything else: set `options.allowCustom` to let editors store a value that isn't in the list.
+
+```ts
+defineField({
+  name: 'scent',
+  type: 'variantPicker',
+  options: {
+    list: ['Coconut', 'Vanilla'],
+    allowCustom: true,
+  },
+})
+```
+
+- When the search text doesn't name an item (its title or value, ignoring case and accents), the list ends with a `Use “…”` row. Picking it stores the trimmed text.
+- Matches still come first, so Enter picks the first match; when nothing matches, Enter picks the `Use “…”` row. Arrow down to it to pick it over a partial match.
+- A stored value missing from the list shows as its raw value, without the "Not in list" badge.
+- Change the row's wording with `labels.useCustom` (a template with `{query}`, or a function); default `Use “{query}”`.
 
 ## Existing string fields
 

@@ -2,6 +2,8 @@ import React from 'react'
 import {describe, expect, it} from 'vitest'
 
 import {
+  CUSTOM_ITEM_KEY,
+  customItem,
   filterItems,
   groupItems,
   normalizeText,
@@ -179,5 +181,31 @@ describe('filterItems: accents and descriptions', () => {
   it('matches the description', () => {
     expect(filterItems(items, 'matte').map((i) => i.value)).toEqual(['iron-black'])
     expect(filterItems(items, 'fraiche').map((i) => i.value)).toEqual(['creme'])
+  })
+})
+
+describe('customItem', () => {
+  const items = toItems([{title: 'Café table', value: 'cafe'}, 'large'])
+
+  it('offers the trimmed search text', () => {
+    expect(customItem(items, '  Teal ', 'Use “Teal”')).toEqual({
+      _key: CUSTOM_ITEM_KEY,
+      title: 'Use “Teal”',
+      value: 'Teal',
+    })
+  })
+
+  it('offers nothing for a blank search', () => {
+    expect(customItem(items, '   ', 'Use')).toBeUndefined()
+  })
+
+  it('offers nothing when the search names an item, ignoring case and accents', () => {
+    expect(customItem(items, 'CAFE TABLE', 'Use')).toBeUndefined()
+    expect(customItem(items, 'Cafe', 'Use')).toBeUndefined()
+    expect(customItem(items, 'Large', 'Use')).toBeUndefined()
+  })
+
+  it('offers the text when it only partly matches an item', () => {
+    expect(customItem(items, 'caf', 'Use')?.value).toBe('caf')
   })
 })

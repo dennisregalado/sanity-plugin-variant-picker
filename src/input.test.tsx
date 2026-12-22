@@ -318,4 +318,65 @@ describe('VariantPickerInput', () => {
     expect(screen.getByText('Not in list')).toBeInTheDocument()
     expect(screen.getByRole('button', {name: 'Replace variant'})).toBeInTheDocument()
   })
+
+  describe('with options.allowCustom', () => {
+    const options = {list, allowCustom: true}
+
+    it('offers the search text when it names no item, and stores it trimmed', async () => {
+      const {user, onChange} = renderInput({options})
+
+      await user.type(screen.getByPlaceholderText('Search a variant'), '  Extra large ')
+      await user.click(await screen.findByRole('option', {name: /Use “Extra large”/}))
+
+      expect(onChange).toHaveBeenCalledWith(set('Extra large'))
+      await waitFor(expectListClosed)
+      expect(screen.getByRole('button', {name: /Extra large/})).toBeVisible()
+      expect(screen.queryByText('Not in list')).not.toBeInTheDocument()
+    })
+
+    it('picks the custom row on Enter when nothing else matches', async () => {
+      const {user, onChange} = renderInput({options})
+
+      await user.type(screen.getByPlaceholderText('Search a variant'), 'xyz{Enter}')
+
+      expect(onChange).toHaveBeenCalledWith(set('xyz'))
+    })
+
+    it('lists matches first, and the custom row last', async () => {
+      const {user} = renderInput({options})
+
+      await user.type(screen.getByPlaceholderText('Search a variant'), 'sma')
+
+      await expectVisible('2 results')
+      const rows = screen.getAllByRole('option')
+      expect(rows[0]).toHaveTextContent('Small')
+      expect(rows[1]).toHaveTextContent('Use “sma”')
+    })
+
+    it('offers no custom row when the search names an item', async () => {
+      const {user} = renderInput({options})
+
+      await user.type(screen.getByPlaceholderText('Search a variant'), 'MEDIUM')
+
+      await expectVisible('1 result')
+      expect(screen.queryByRole('option', {name: /Use “/})).not.toBeInTheDocument()
+    })
+
+    it('uses labels.useCustom', async () => {
+      const {user} = renderInput({
+        options: {...options, labels: {useCustom: 'Add “{query}”'}},
+      })
+
+      await user.type(screen.getByPlaceholderText('Search a variant'), 'xyz')
+
+      expect(await screen.findByRole('option', {name: /Add “xyz”/})).toBeVisible()
+    })
+
+    it('does not flag a stored value missing from the list', () => {
+      renderInput({value: 'xl', options})
+
+      expect(screen.getByText('xl')).toBeInTheDocument()
+      expect(screen.queryByText('Not in list')).not.toBeInTheDocument()
+    })
+  })
 })
